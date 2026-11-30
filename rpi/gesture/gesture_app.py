@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import threading
 import time
 import tomllib
 from pathlib import Path
@@ -244,7 +245,7 @@ def run_images(paths: list[str], cfg: dict) -> list[HandReading | None]:
 
 def run_live(args: argparse.Namespace, cfg: dict) -> None:
     hub_cfg = cfg.get("hub", {})
-    hub_url = args.hub or hub_cfg.get("url", "http://127.0.0.1:5000")
+    hub_url = args.hub or hub_cfg.get("url", "auto")
     hub = HubClient(hub_url, timeout_s=float(hub_cfg.get("timeout_s", 4.0)), dry_run=args.dry_run)
     reader = build_reader(cfg, video=True)
     sm = build_state_machine(cfg)
@@ -264,13 +265,30 @@ def run_live(args: argparse.Namespace, cfg: dict) -> None:
         raise SystemExit("카메라(또는 영상)를 열 수 없어요. camera.index를 확인하세요.")
 
     if not args.dry_run and not args.video:
+        if hub.auto:
+            print("허브 찾는 중 (같은 네트워크의 허브 신호를 기다려요)...", flush=True)
         state = hub.state()
-        print(f"허브 {hub_url}: " + ("연결됨 · " + str(state.get("link")) if state else "응답 없음 (명령은 실패로 표시돼요)"))
+        print(f"허브 {hub.base_url or hub_url}: " + ("연결됨 · " + str(state.get("link")) if state
+              else "응답 없음 (찾을 때까지 계속 시도해요. 그동안 명령은 실패로 표시돼요)"))
     print(f"설정: {cfg['_path']}  ·  손바닥 1초 → 명령 대기  ·  종료: q/ESC 또는 Ctrl+C")
 
     preview = PreviewServer(args.preview_port) if args.preview_port else None
+    stop_event = threading.Event()
     if preview:
         print(f"미리보기: http://<이 기기 IP>:{args.preview_port}")
+        if not args.dry_run:
+            # 허브에 카메라 주소를 알려요 (20초마다, 실패하면 5초마다). 허브가 나중에 켜져도 알아서 등록돼요.
+            def keep_registering() -> None:
+                last = None
+                while not stop_event.is_set():
+                    ok = hub.register_camera(args.preview_port)
+                    if ok != last:
+                        print("카메라를 허브에 등록했어요 (대시보드 '제스처 카메라')" if ok
+                              else "카메라 등록 대기 중 (허브를 찾는 중)", flush=True)
+                        last = ok
+                    stop_event.wait(20 if ok else 5)
+
+            threading.Thread(target=keep_registering, name="camera-register", daemon=True).start()
     logger = ReadingLogger() if args.verbose else None
     fx = EffectPlayer()
     status, fps = Status(), FpsMeter()
@@ -315,6 +333,7 @@ def run_live(args: argparse.Namespace, cfg: dict) -> None:
         pass
     finally:
         cap.release()
+        stop_event.set()
         reader.close()
         hub.close()  # 보내는 중인 명령은 끝까지 보내요
         if preview:

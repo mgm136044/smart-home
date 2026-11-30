@@ -1,13 +1,14 @@
+# install_pi4.sh가 __USER__와 __RPI_DIR__를 실제 값으로 바꿔서 /etc/systemd/system/에 설치해요.
 [Unit]
 Description=SmartHome gesture app (MediaPipe)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-# 실제 계정 이름과 경로로 바꾸세요
-User=pi
-WorkingDirectory=/home/pi/smart-home/rpi/gesture
-ExecStart=/home/pi/smart-home/rpi/.venv/bin/python gesture_app.py --no-window
+User=__USER__
+SupplementaryGroups=video
+WorkingDirectory=__RPI_DIR__/gesture
+ExecStart=__RPI_DIR__/.venv/bin/python gesture_app.py --no-window --preview-port 8080
 Environment=PYTHONUNBUFFERED=1
 Restart=always
 RestartSec=3

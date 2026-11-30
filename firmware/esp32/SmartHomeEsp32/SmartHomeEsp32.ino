@@ -14,6 +14,7 @@
 //   CFG,WIFIRESET               저장된 Wi-Fi 지우고 재부팅 (설정 화면이 다시 열려요)
 
 #include <WiFi.h>
+#include <WiFiUdp.h>
 #include <WiFiManager.h>
 #include <Preferences.h>
 #include <ArduinoOTA.h>
@@ -22,6 +23,7 @@
 
 static Preferences prefs;
 static WiFiClient hub;
+static WiFiUDP beacon;
 static char hubIp[40] = DEFAULT_HUB_IP;
 static uint16_t hubPort = DEFAULT_HUB_PORT;
 
@@ -339,6 +341,29 @@ static void maintainHub() {
   }
 }
 
+// 허브 자동 찾기: "SMARTHOME_HUB v1 web=5000 tcp=5001" 신호를 받으면 보낸 쪽 IP를 허브 주소로 써요.
+// 이미 허브에 붙어 있을 때는 바꾸지 않아요. 주소가 바뀔 때만 저장해요(플래시 수명 보호).
+static void listenForHub() {
+#if DISCOVERY_PORT
+  int size = beacon.parsePacket();
+  if (size <= 0) return;
+  char buf[96];
+  int len = beacon.read(buf, sizeof(buf) - 1);
+  if (len <= 0) return;
+  buf[len] = '\0';
+  unsigned web = 0, tcp = 0;
+  if (sscanf(buf, "SMARTHOME_HUB v1 web=%u tcp=%u", &web, &tcp) != 2 || tcp == 0 || tcp > 65535) return;
+  if (hub.connected()) return;
+  String ip = beacon.remoteIP().toString();
+  if (ip != hubIp || tcp != hubPort) {
+    saveHub(ip.c_str(), (uint16_t)tcp);
+    char msg[80];
+    snprintf(msg, sizeof(msg), "허브 자동 발견: %s:%u", hubIp, hubPort);
+    debugLog(msg);
+  }
+#endif
+}
+
 static void sendStatus() {
   if (millis() - lastStatus < STATUS_INTERVAL_MS) return;
   lastStatus = millis();
@@ -366,11 +391,15 @@ void setup() {
   loadConfig();
   setupWifi();
   setupOta();
+#if DISCOVERY_PORT
+  beacon.begin(DISCOVERY_PORT);
+#endif
   printConfig();
 }
 
 void loop() {
   ArduinoOTA.handle();
+  listenForHub();
   maintainHub();
 
   while (Serial.available()) feed(usbBuf, (char)Serial.read(), handleUsbLine);

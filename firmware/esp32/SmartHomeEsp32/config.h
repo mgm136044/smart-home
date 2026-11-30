@@ -6,6 +6,8 @@
 #define HUB_TOKEN           "change-me"      // PC 허브 hubsettings.json의 Token과 같아야 해요
 #define DEFAULT_HUB_IP      "192.168.0.10"   // 처음 값. 설정 화면이나 USB 명령으로 바꿀 수 있어요
 #define DEFAULT_HUB_PORT    5001
+// 허브가 2초마다 보내는 "여기 있어요" 신호(UDP)를 듣고 허브 IP를 자동으로 맞춰요. 0이면 끄기
+#define DISCOVERY_PORT      5002
 
 // ── Wi-Fi 설정 화면 (WiFiManager) ─────────────────────────
 // 저장된 Wi-Fi에 못 붙으면 ESP32가 이 이름의 Wi-Fi를 열어요. 폰으로 접속해서 SSID/비밀번호/허브 IP 입력

@@ -12,6 +12,7 @@ using SmartHome.Hub.Core;
 namespace SmartHome.Hub.Web;
 
 public sealed record DeviceRequest(string? Action, int? Value);
+public sealed record CameraRegistration(int Port);
 
 /// <summary>
 /// WinForms 안에서 도는 웹 서버 (Kestrel).
@@ -32,6 +33,7 @@ public sealed class WebServer : IAsyncDisposable
 
     readonly ConcurrentDictionary<Guid, Client> _clients = new();
     WebApplication? _app;
+    volatile string _cameraUrl = "";
 
     sealed class Client(WebSocket socket)
     {
@@ -103,9 +105,29 @@ public sealed class WebServer : IAsyncDisposable
 
         // 라즈베리파이 카메라 미리보기를 허브가 대신 받아서 전달해요.
         // 그래서 아이패드는 라즈베리파이 주소를 몰라도 허브 주소만으로 카메라를 볼 수 있어요.
-        app.MapGet("/api/camera", () => new { enabled = !string.IsNullOrWhiteSpace(settings.CameraUrl), url = settings.CameraUrl });
-        app.MapGet("/camera/stream", (HttpContext ctx) => ProxyCameraAsync(ctx, settings.CameraUrl, "/stream"));
-        app.MapGet("/camera/snapshot.jpg", (HttpContext ctx) => ProxyCameraAsync(ctx, settings.CameraUrl, "/snapshot.jpg"));
+        _cameraUrl = settings.CameraUrl;
+        app.MapGet("/api/camera", () => new { enabled = !string.IsNullOrWhiteSpace(_cameraUrl), url = _cameraUrl });
+        app.MapGet("/camera/stream", (HttpContext ctx) => ProxyCameraAsync(ctx, _cameraUrl, "/stream"));
+        app.MapGet("/camera/snapshot.jpg", (HttpContext ctx) => ProxyCameraAsync(ctx, _cameraUrl, "/snapshot.jpg"));
+
+        // 라즈베리파이 제스처 앱이 20초마다 "내 카메라는 여기" 하고 알려줘요 (보낸 쪽 IP + 포트)
+        app.MapPost("/api/camera/register", (CameraRegistration body, HttpContext http) =>
+        {
+            if (!string.IsNullOrWhiteSpace(settings.CameraUrl))
+                return Results.Json(new { ok = true, url = _cameraUrl, fixedUrl = true }, Json); // 설정에 고정 주소가 있으면 그걸 써요
+            var ip = http.Connection.RemoteIpAddress;
+            if (ip is null || body.Port is <= 0 or > 65535)
+                return Results.Json(new { ok = false, error = "잘못된 등록이에요" }, Json, statusCode: 400);
+            if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+            var host = ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 ? $"[{ip}]" : ip.ToString();
+            var url = $"http://{host}:{body.Port}";
+            if (url != _cameraUrl)
+            {
+                _cameraUrl = url;
+                log.Write("NET", $"제스처 카메라 등록: {url}");
+            }
+            return Results.Json(new { ok = true, url }, Json);
+        });
 
         app.Map("/ws", (RequestDelegate)(ctx => HandleSocketAsync(ctx, state)));
 

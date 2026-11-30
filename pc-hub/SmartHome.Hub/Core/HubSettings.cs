@@ -15,8 +15,14 @@ public sealed class HubSettings
     public int CommandTimeoutMs { get; set; } = 2000;
     public int CommandRetries { get; set; } = 1;
 
-    /// <summary>라즈베리파이 제스처 앱 미리보기 주소 (예: http://192.168.137.44:8080). 비우면 대시보드에 카메라 칸이 안 나와요.</summary>
+    /// <summary>
+    /// 라즈베리파이 제스처 앱 미리보기 주소 (예: http://192.168.137.44:8080).
+    /// 비워두면 제스처 앱이 스스로 등록해요 (POST /api/camera/register).
+    /// </summary>
     public string CameraUrl { get; set; } = "";
+
+    /// <summary>허브 자동 찾기 신호(UDP) 포트. 0이면 끄기</summary>
+    public int DiscoveryPort { get; set; } = 5002;
 
     /// <summary>영역전개(무량공처) 효과가 나오면 커튼을 닫고 전등을 꺼서 방을 어둡게 만들지</summary>
     public bool EffectScene { get; set; } = true;

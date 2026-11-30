@@ -12,6 +12,7 @@ public sealed class HubHost
 {
     readonly CancellationTokenSource _cts = new();
     Task? _transportTask;
+    Task? _beaconTask;
 
     public HubSettings Settings { get; }
     public HubLog Log { get; }
@@ -38,6 +39,16 @@ public sealed class HubHost
     {
         await Web.StartAsync(Settings, State, Commands, Log);
         _transportTask = Task.Run(() => Router.RunAsync(_cts.Token));
+        if (Settings.DiscoveryPort > 0)
+        {
+            var beacon = new DiscoveryBeacon(Settings.DiscoveryPort, Settings.WebPort, Settings.TcpPort);
+            _beaconTask = Task.Run(async () =>
+            {
+                try { await beacon.RunAsync(_cts.Token); }
+                catch (OperationCanceledException) { }
+                catch (Exception ex) { Log.Write("WARN", $"자동 찾기 신호 중단: {ex.Message}"); }
+            });
+        }
         Log.Write("SYS", $"허브 시작 · 대시보드 {string.Join(", ", DashboardUrls())}");
     }
 

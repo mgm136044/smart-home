@@ -24,6 +24,8 @@
     <None Remove="wwwroot\**" />
     <Content Include="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" />
     <None Update="hubsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 개인 설정(깃에 안 올라감): 있으면 같이 복사해서 먼저 읽어요 -->
+    <None Update="hubsettings.local.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- Visual Studio에서 MainForm.cs를 더블클릭하면 디자이너가 열리게 -->
