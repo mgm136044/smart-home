@@ -46,7 +46,7 @@ PC 허브 ──(Wi-Fi TCP / USB)── ESP32 ──(UART 9600)── Arduino
 | HELLO | `#HELLO,esp32-01,<토큰>` | TCP 접속 직후 첫 줄 (USB는 생략) |
 | ACK | `#ACK,17,FAN,ON` | 명령 성공. 마지막 값은 **실제 상태** |
 | ERR | `#ERR,19,CURTAIN,BAD_VALUE` | 명령 실패 + 이유 (아래 표) |
-| SENS | `#SENS,T=24.5,H=41.0,L=530,IR=0` | 1초마다 (Arduino) |
+| SENS | `#SENS,T=24.5,H=41.0,L=530,IR=0,D=82` | 1초마다 (Arduino) |
 | STATE | `#STATE,FAN=1,LIGHT=0,CURTAIN=70,DOOR=0` | PING 응답, 부팅 직후 (Arduino) |
 | STATUS | `#STATUS,ARDUINO=1,RSSI=-55,UP=123` | 2초마다 (ESP32). Wi-Fi 신호, Arduino 응답 여부, 부팅 후 초. 단독 모드면 `SIM=1` |
 | EVT | `#EVT,IR,DETECTED` / `#EVT,CURTAIN,DONE` | 비동기 이벤트 |
@@ -71,7 +71,7 @@ ACK의 상태 값:
 | CURTAIN | `0`~`100` |
 | DOOR | `OPEN` / `CLOSED` |
 
-SENS 키: `T` 온도(℃), `H` 습도(%), `L` 조도(원시값 또는 lux), `IR` 적외선 감지(0/1). 없는 키는 빼도 돼요.
+SENS 키: `T` 온도(℃), `H` 습도(%), `L` 조도(0~1023), `IR` 사람 감지(0/1, 초음파 30cm 이내), `D` 초음파 거리(cm, 실패하면 -1). 없는 키는 빼도 돼요.
 
 ### 연결 유지 규칙
 

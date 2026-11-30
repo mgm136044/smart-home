@@ -1,9 +1,9 @@
 // SmartHomeUno.ino
-// Arduino 제어부 (참고 구현): ESP32에서 받은 명령으로 팬, 전등(릴레이), 커튼(스텝모터), 문(서보)을
-// 움직이고, 1초마다 센서값(온습도, 조도, 적외선)을 ESP32로 보내요.
+// Arduino 제어부: ESP32에서 받은 명령으로 팬, 전등(릴레이), 커튼(스텝모터), 문(서보)을 움직이고,
+// 1초마다 센서값(온습도, 조도, 초음파 거리)을 ESP32로 보내요.
 // 규격: docs/protocol.md   배선: docs/wiring.md
 //
-// ※ 핀 번호와 센서 종류는 아래 "설정" 부분을 실제 배선에 맞게 바꾸세요.
+// 핀은 노션 '텀프로젝트 > 설계'의 "Arduino Uno 최종 핀 배정표"(11/23)와 배선도 기준이에요.
 // 필요한 라이브러리: Servo, Stepper, DHT sensor library (Adafruit) + Adafruit Unified Sensor
 //
 // USB 시리얼 모니터(115200)에서도 같은 명령을 직접 쳐서 시험할 수 있어요. 예: @1,FAN,ON
@@ -13,40 +13,56 @@
 #include <Stepper.h>
 #include <DHT.h>
 
-// ═══════════════════════════ 설정 ═══════════════════════════
+// ═══════════════════ 설정 (최종 핀 배정표) ═══════════════════
 // ESP32 연결 (SoftwareSerial)
-#define ESP_RX_PIN          4      // ← ESP32 GPIO17(TX2)
-#define ESP_TX_PIN          5      // → ESP32 GPIO16(RX2)  ※ 5V→3.3V 분압 필수
+#define ESP_RX_PIN          2      // D2 ← ESP32 TX
+#define ESP_TX_PIN          3      // D3 → ESP32 RX   ※ 5V 신호! 분압(1kΩ/2kΩ)이나 레벨 시프터 필수
 #define ESP_BAUD            9600
 
-// 센서
-#define USE_DHT             1      // 온습도 센서가 없으면 0
-#define DHT_PIN             2
-#define DHT_TYPE            DHT11  // DHT22면 DHT22로
-#define LDR_PIN             A0     // 조도 센서 (아날로그 0~1023)
-#define LDR_INVERT          0      // 밝을수록 값이 작아지는 배선이면 1
-#define IR_PIN              3      // 적외선 센서 (디지털)
-#define IR_ACTIVE_LOW       1      // 감지 시 LOW를 내는 모듈이면 1 (장애물 감지 모듈은 대부분 LOW)
-
-// 출력
-#define FAN_PIN             6      // 트랜지스터/MOSFET/릴레이로 구동 (핀에 팬 직접 연결 금지)
-#define FAN_ACTIVE_LOW      0
-#define LIGHT_RELAY_PIN     7
-#define LIGHT_ACTIVE_LOW    1      // 릴레이 모듈은 대부분 LOW에서 켜져요
-#define DOOR_SERVO_PIN      9
-#define DOOR_OPEN_ANGLE     90
-#define DOOR_CLOSE_ANGLE    0
-
-// 커튼: 28BYJ-48 + ULN2003 (IN1~IN4)
-#define STEPPER_IN1         8
-#define STEPPER_IN2         10
-#define STEPPER_IN3         11
-#define STEPPER_IN4         12
+// 커튼: 28BYJ-48 + ULN2003
+#define STEPPER_IN1         4      // D4
+#define STEPPER_IN2         5      // D5
+#define STEPPER_IN3         6      // D6
+#define STEPPER_IN4         7      // D7
 #define STEPPER_STEPS_REV   2048
 #define STEPPER_RPM         12
 #define CURTAIN_FULL_STEPS  4096L  // 완전히 닫힘(0%) → 열림(100%)까지 걸음 수. 실측해서 바꾸세요
 #define CURTAIN_REVERSE     0      // 방향이 반대로 돌면 1
-// 전원을 켤 때 커튼이 닫힌 상태(0%)라고 가정해요. 리밋 스위치를 달면 여기서 원점을 잡으면 돼요.
+// 전원을 켤 때 커튼이 닫힌 상태(0%)라고 가정해요.
+
+// 문: SG90 서보
+#define DOOR_SERVO_PIN      8      // D8
+#define DOOR_OPEN_ANGLE     90
+#define DOOR_CLOSE_ANGLE    0
+
+// 전등: 5V 릴레이 모듈
+#define LIGHT_RELAY_PIN     9      // D9
+#define LIGHT_ACTIVE_LOW    1      // 릴레이 모듈은 대부분 LOW에서 켜져요. 반대로 동작하면 0
+
+// 사람 감지: HC-SR04 초음파
+#define US_TRIG_PIN         10     // D10
+#define US_ECHO_PIN         11     // D11
+#define PRESENCE_CM         30     // 이 거리(cm)보다 가까우면 '사람 감지'
+#define US_INTERVAL_MS      250
+
+// 온습도: DHT11
+#define USE_DHT             1
+#define DHT_PIN             12     // D12
+#define DHT_TYPE            DHT11
+
+// 조도 센서 (10kΩ 분압)
+#define LDR_PIN             A0
+#define LDR_INVERT          0      // 밝을수록 값이 작아지는 배선이면 1
+
+// 냉각팬: A1 → 1kΩ → 트랜지스터(2N3904) 또는 MOSFET 게이트 (HIGH = 켜짐)
+#define FAN_PIN             A1
+#define FAN_ACTIVE_LOW      0
+
+// 상태 LED
+#define LED_LINK_PIN        A2     // LED 1: ESP32와 통신 중이면 켜짐 (3초 동안 아무것도 안 오면 꺼짐)
+#define LED_CMD_PIN         A3     // LED 2: 명령을 처리할 때 잠깐 깜빡
+#define LINK_TIMEOUT_MS     3000
+#define CMD_BLINK_MS        200
 
 #define SENSOR_INTERVAL_MS  1000
 #define DHT_INTERVAL_MS     2000
@@ -61,12 +77,13 @@ DHT dht(DHT_PIN, DHT_TYPE);
 #endif
 
 bool fanOn = false, lightOn = false, doorOpen = false;
-int curtainPercent = 0;              // 목표 위치 (%)
+int curtainPercent = 0;               // 목표 위치 (%)
 long curtainPos = 0, curtainGoal = 0; // 걸음 수
 bool curtainMoving = false;
 float lastTemp = NAN, lastHum = NAN;
-bool lastIr = false;
-unsigned long lastSensor = 0, lastDht = 0;
+int lastDistance = -1;                // cm, 측정 실패면 -1
+bool presence = false;
+unsigned long lastSensor = 0, lastDht = 0, lastUs = 0, lastEspRx = 0, cmdBlinkUntil = 0;
 
 char espLine[64];
 uint8_t espLen = 0;
@@ -125,6 +142,7 @@ void handleLine(char* line) {
     return;
   }
 
+  cmdBlinkUntil = millis() + CMD_BLINK_MS;
   char out[64];
   if (!act) {
     snprintf(out, sizeof(out), "#ERR,%d,%s,BAD_COMMAND", id, dev);
@@ -157,9 +175,10 @@ void handleLine(char* line) {
   sendLine(out);
 }
 
-void readInto(Stream& s, char* buf, uint8_t& len, uint8_t cap) {
+void readInto(Stream& s, char* buf, uint8_t& len, uint8_t cap, bool fromEsp) {
   while (s.available()) {
     char c = (char)s.read();
+    if (fromEsp) lastEspRx = millis();
     if (c == '\r') continue;
     if (c == '\n') {
       buf[len] = '\0';
@@ -191,6 +210,17 @@ void updateCurtain() {
 
 // ─────────────────────── 센서 ───────────────────────
 
+int readDistanceCm() {
+  digitalWrite(US_TRIG_PIN, LOW);
+  delayMicroseconds(2);
+  digitalWrite(US_TRIG_PIN, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(US_TRIG_PIN, LOW);
+  unsigned long us = pulseIn(US_ECHO_PIN, HIGH, 25000UL);  // 최대 약 4m
+  if (us == 0) return -1;
+  return (int)(us / 58);
+}
+
 void updateSensors() {
   unsigned long now = millis();
 
@@ -204,25 +234,36 @@ void updateSensors() {
   }
 #endif
 
-  bool ir = digitalRead(IR_PIN) == (IR_ACTIVE_LOW ? LOW : HIGH);
-  if (ir && !lastIr) sendLine("#EVT,IR,DETECTED");
-  lastIr = ir;
+  // 초음파는 측정에 최대 25ms 걸려서, 커튼이 움직이는 동안은 쉬어요 (모터가 끊기지 않게)
+  if (!curtainMoving && now - lastUs >= US_INTERVAL_MS) {
+    lastUs = now;
+    lastDistance = readDistanceCm();
+    bool near = lastDistance > 0 && lastDistance < PRESENCE_CM;
+    if (near && !presence) sendLine("#EVT,IR,DETECTED");  // 허브는 '사람 감지' 이벤트로 받아요
+    presence = near;
+  }
 
   if (now - lastSensor >= SENSOR_INTERVAL_MS) {
     lastSensor = now;
     int light = analogRead(LDR_PIN);
     if (LDR_INVERT) light = 1023 - light;
-    char out[64];
+    char out[72];
     if (isnan(lastTemp) || isnan(lastHum)) {
-      snprintf(out, sizeof(out), "#SENS,L=%d,IR=%d", light, ir ? 1 : 0);
+      snprintf(out, sizeof(out), "#SENS,L=%d,IR=%d,D=%d", light, presence ? 1 : 0, lastDistance);
     } else {
       char t[8], h[8];
       dtostrf(lastTemp, 0, 1, t);  // Arduino의 snprintf는 %f를 못 써서 dtostrf 사용
       dtostrf(lastHum, 0, 1, h);
-      snprintf(out, sizeof(out), "#SENS,T=%s,H=%s,L=%d,IR=%d", t, h, light, ir ? 1 : 0);
+      snprintf(out, sizeof(out), "#SENS,T=%s,H=%s,L=%d,IR=%d,D=%d", t, h, light, presence ? 1 : 0, lastDistance);
     }
     sendLine(out);
   }
+}
+
+void updateLeds() {
+  unsigned long now = millis();
+  digitalWrite(LED_LINK_PIN, (lastEspRx != 0 && now - lastEspRx < LINK_TIMEOUT_MS) ? HIGH : LOW);
+  digitalWrite(LED_CMD_PIN, (long)(cmdBlinkUntil - now) > 0 ? HIGH : LOW);
 }
 
 // ─────────────────────── setup / loop ───────────────────────
@@ -233,7 +274,10 @@ void setup() {
 
   pinMode(FAN_PIN, OUTPUT);
   pinMode(LIGHT_RELAY_PIN, OUTPUT);
-  pinMode(IR_PIN, INPUT);
+  pinMode(US_TRIG_PIN, OUTPUT);
+  pinMode(US_ECHO_PIN, INPUT);
+  pinMode(LED_LINK_PIN, OUTPUT);
+  pinMode(LED_CMD_PIN, OUTPUT);
   pinMode(STEPPER_IN1, OUTPUT);
   pinMode(STEPPER_IN2, OUTPUT);
   pinMode(STEPPER_IN3, OUTPUT);
@@ -249,13 +293,19 @@ void setup() {
   dht.begin();
 #endif
 
+  // 부팅 표시: LED 두 개 잠깐 켜기
+  digitalWrite(LED_LINK_PIN, HIGH);
+  digitalWrite(LED_CMD_PIN, HIGH);
+  delay(300);
+
   Serial.println(F("// SmartHome Arduino 시작"));
   sendState();
 }
 
 void loop() {
-  readInto(esp, espLine, espLen, sizeof(espLine));
-  readInto(Serial, usbLine, usbLen, sizeof(usbLine));
+  readInto(esp, espLine, espLen, sizeof(espLine), true);
+  readInto(Serial, usbLine, usbLen, sizeof(usbLine), false);
   updateCurtain();
   updateSensors();
+  updateLeds();
 }
