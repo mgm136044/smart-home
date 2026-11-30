@@ -2,6 +2,7 @@
 
 손동작(MediaPipe)과 휴대폰으로 팬, 전등, 커튼, 문을 제어하는 스마트홈의 소프트웨어예요.
 
+- **배포(시연 준비): `docs/deploy.md`**
 - 구현 계획: `docs/plan.md`
 - 구조도: `docs/architecture.html` (브라우저로 열기)
 - 통신 규격: `docs/protocol.md`
@@ -25,7 +26,8 @@ smart-home/
 ├─ firmware/
 │  ├─ esp32/SmartHomeEsp32/    ESP32: WiFiManager, OTA, TCP/USB, Arduino 중계 (단독 테스트 모드 포함)
 │  └─ arduino/SmartHomeUno/    Arduino Uno 참고 구현: 팬/릴레이/서보/스텝, 온습도/조도/적외선
-└─ rpi/                        제스처 앱 (Python, MediaPipe Tasks) + systemd 서비스
+├─ rpi/                        제스처 앱 (Python, MediaPipe) + 설치 스크립트 + systemd 서비스
+└─ deploy/                     노트북 설정(setup-laptop.ps1), 허브 실행(start-hub.bat)
 ```
 
 ## 지금 되는 것 (2026-11-16)
