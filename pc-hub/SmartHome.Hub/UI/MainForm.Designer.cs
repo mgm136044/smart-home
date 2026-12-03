@@ -35,7 +35,9 @@ namespace SmartHome.Hub.UI
             this.flpHeader = new System.Windows.Forms.FlowLayoutPanel();
             this.lblLink = new System.Windows.Forms.Label();
             this.chkFake = new System.Windows.Forms.CheckBox();
+            this.chkAuto = new System.Windows.Forms.CheckBox();
             this.btnOpenDashboard = new System.Windows.Forms.Button();
+            this.btnBriefing = new System.Windows.Forms.Button();
             this.lblStatus = new System.Windows.Forms.Label();
             this.lblUrls = new System.Windows.Forms.Label();
             this.tlpMiddle = new System.Windows.Forms.TableLayoutPanel();
@@ -136,7 +138,9 @@ namespace SmartHome.Hub.UI
             this.flpHeader.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
             this.flpHeader.Controls.Add(this.lblLink);
             this.flpHeader.Controls.Add(this.chkFake);
+            this.flpHeader.Controls.Add(this.chkAuto);
             this.flpHeader.Controls.Add(this.btnOpenDashboard);
+            this.flpHeader.Controls.Add(this.btnBriefing);
             this.flpHeader.Controls.Add(this.lblStatus);
             this.flpHeader.Dock = System.Windows.Forms.DockStyle.Fill;
             this.flpHeader.Margin = new System.Windows.Forms.Padding(0);
@@ -163,6 +167,16 @@ namespace SmartHome.Hub.UI
             this.chkFake.UseVisualStyleBackColor = true;
             this.chkFake.CheckedChanged += new System.EventHandler(this.chkFake_CheckedChanged);
             //
+            // chkAuto
+            //
+            this.chkAuto.AutoSize = true;
+            this.chkAuto.Margin = new System.Windows.Forms.Padding(3, 7, 12, 3);
+            this.chkAuto.Name = "chkAuto";
+            this.chkAuto.TabIndex = 2;
+            this.chkAuto.Text = "자동 제어";
+            this.chkAuto.UseVisualStyleBackColor = true;
+            this.chkAuto.CheckedChanged += new System.EventHandler(this.chkAuto_CheckedChanged);
+            //
             // btnOpenDashboard
             //
             this.btnOpenDashboard.AutoSize = true;
@@ -171,6 +185,15 @@ namespace SmartHome.Hub.UI
             this.btnOpenDashboard.Text = "대시보드 열기";
             this.btnOpenDashboard.UseVisualStyleBackColor = true;
             this.btnOpenDashboard.Click += new System.EventHandler(this.btnOpenDashboard_Click);
+            //
+            // btnBriefing
+            //
+            this.btnBriefing.AutoSize = true;
+            this.btnBriefing.Name = "btnBriefing";
+            this.btnBriefing.TabIndex = 4;
+            this.btnBriefing.Text = "브리핑";
+            this.btnBriefing.UseVisualStyleBackColor = true;
+            this.btnBriefing.Click += new System.EventHandler(this.btnBriefing_Click);
             //
             // lblStatus
             //
@@ -662,7 +685,9 @@ namespace SmartHome.Hub.UI
         private System.Windows.Forms.FlowLayoutPanel flpHeader;
         private System.Windows.Forms.Label lblLink;
         private System.Windows.Forms.CheckBox chkFake;
+        private System.Windows.Forms.CheckBox chkAuto;
         private System.Windows.Forms.Button btnOpenDashboard;
+        private System.Windows.Forms.Button btnBriefing;
         private System.Windows.Forms.Label lblStatus;
         private System.Windows.Forms.Label lblUrls;
         private System.Windows.Forms.TableLayoutPanel tlpMiddle;

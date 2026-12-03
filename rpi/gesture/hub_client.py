@@ -66,6 +66,12 @@ class HubClient:
             return
         threading.Thread(target=self._request, args=("POST", f"/api/effects/{name}"), name="hub-effect", daemon=True).start()
 
+    def send_briefing(self) -> None:
+        """브리핑 요청: 허브가 일정+날씨를 묶어서 대시보드에 띄우고 읽어줘요. 기다리지 않아요."""
+        if self.dry_run:
+            return
+        threading.Thread(target=self._request, args=("POST", "/api/briefing"), name="hub-briefing", daemon=True).start()
+
     def register_camera(self, port: int) -> bool:
         """'내 카메라 미리보기는 이 포트예요'를 허브에 알려요. 허브는 보낸 쪽 IP로 주소를 만들어요."""
         r = self._request("POST", "/api/camera/register", {"port": port})

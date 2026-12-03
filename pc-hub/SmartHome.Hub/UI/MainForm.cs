@@ -9,7 +9,7 @@ namespace SmartHome.Hub.UI;
 /// 화면 꾸미기: 솔루션 탐색기에서 MainForm.cs를 더블클릭하면 디자이너가 열려요.
 ///   - 배치, 글꼴, 색, 크기는 디자이너에서 마음대로 바꿔도 돼요 (MainForm.Designer.cs가 자동으로 바뀌어요).
 ///   - 아래 코드가 이름으로 쓰는 컨트롤은 이름(Name)만 바꾸지 말아 주세요:
-///     lblLink, chkFake, lblStatus, lblUrls, lblFanState, lblLightState, lblCurtainState, lblDoorState,
+///     lblLink, chkFake, chkAuto, lblStatus, lblUrls, lblFanState, lblLightState, lblCurtainState, lblDoorState,
 ///     trkCurtain, lblTemp, lblHum, lblLux, lblIr, formsPlot, lstLog, 그리고 btn으로 시작하는 버튼들.
 ///   - 켜짐/꺼짐처럼 상태에 따라 바뀌는 색은 Theme.cs에서 바꿔요.
 /// </summary>
@@ -35,6 +35,7 @@ public partial class MainForm : Form
         SetupChart();
 
         chkFake.Checked = _host.Fake.Enabled;
+        chkAuto.Checked = _host.Automation.Engine.Settings.Enabled;
         lblUrls.Text = "휴대폰/아이패드 대시보드:  " + string.Join("   ", _host.DashboardUrls());
 
         foreach (var s in _host.State.History(DateTime.Now.AddSeconds(-ChartPoints))) AddSample(s);
@@ -43,6 +44,7 @@ public partial class MainForm : Form
         _host.State.Changed += OnStateChanged;
         _host.State.SensorUpdated += OnSensor;
         _host.Log.Written += OnLog;
+        _host.Automation.Changed += OnAutomationChanged;
     }
 
     // ───────────── 디자이너가 연결한 이벤트 ─────────────
@@ -58,6 +60,42 @@ public partial class MainForm : Form
         _host.State.Changed -= OnStateChanged;
         _host.State.SensorUpdated -= OnSensor;
         _host.Log.Written -= OnLog;
+        _host.Automation.Changed -= OnAutomationChanged;
+    }
+
+    void chkAuto_CheckedChanged(object? sender, EventArgs e)
+    {
+        if (_host.Automation.Engine.Settings.Enabled != chkAuto.Checked)
+            _host.Automation.Update(new AutomationUpdate(chkAuto.Checked, null, null, null));
+    }
+
+    void OnAutomationChanged(object _) => Ui(() =>
+    {
+        var enabled = _host.Automation.Engine.Settings.Enabled;
+        if (chkAuto.Checked != enabled) chkAuto.Checked = enabled;
+    });
+
+    async void btnBriefing_Click(object? sender, EventArgs e)
+    {
+        btnBriefing.Enabled = false;
+        try
+        {
+            lblStatus.ForeColor = Theme.Off;
+            lblStatus.Text = "브리핑 만드는 중...";
+            var b = await _host.Briefing.PublishAsync("winforms");
+            var w = b.Weather is { } wr ? $"{wr.Condition} {wr.Temp:0.#}°C · 강수 {wr.PrecipProb}%" : "날씨 없음";
+            lblStatus.Text = $"브리핑: {w} · 오늘 일정 {b.Today.Count}개 (대시보드에 표시)";
+            lblStatus.ForeColor = Theme.On;
+        }
+        catch (Exception ex)
+        {
+            lblStatus.Text = $"브리핑 실패: {ex.Message}";
+            lblStatus.ForeColor = Theme.Bad;
+        }
+        finally
+        {
+            btnBriefing.Enabled = true;
+        }
     }
 
     void chkFake_CheckedChanged(object? sender, EventArgs e) => _host.Fake.Enabled = chkFake.Checked;

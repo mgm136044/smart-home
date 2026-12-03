@@ -1,4 +1,5 @@
 using System.Text.Json;
+using SmartHome.Hub.Briefing;
 
 namespace SmartHome.Hub.Core;
 
@@ -23,6 +24,12 @@ public sealed class HubSettings
 
     /// <summary>허브 자동 찾기 신호(UDP) 포트. 0이면 끄기</summary>
     public int DiscoveryPort { get; set; } = 5002;
+
+    /// <summary>자동 제어 규칙 (온습도 → 팬, 조도 → 커튼/전등, 초음파 → 자동문)</summary>
+    public AutomationSettings Automation { get; set; } = new();
+
+    /// <summary>일정/날씨 브리핑</summary>
+    public BriefingSettings Briefing { get; set; } = new();
 
     /// <summary>영역전개(무량공처) 효과가 나오면 커튼을 닫고 전등을 꺼서 방을 어둡게 만들지</summary>
     public bool EffectScene { get; set; } = true;

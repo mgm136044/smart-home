@@ -41,6 +41,9 @@ smart-home/
 - ESP32 상태 표시: Wi-Fi 신호(dBm), Arduino 응답 여부, 단독 모드. Arduino가 없으면 명령이 바로 실패로 돌아와요
 - ESP32/Arduino 펌웨어 (컴파일 확인, 보드 업로드는 아직)
 - 제스처 앱: 상태머신 테스트 14개, 예제 사진 인식 → 허브 → 장치까지 확인. 노트북 웹캠 실행과 손 인식도 확인 (실시간 제스처 명령은 아직)
+- 자동 제어 (12/3): 온습도 → 팬, 조도 → 커튼/전등, 초음파 사람 감지 → 문. 사람이 직접 조작하면 그 장치는 30초 동안 자동 제어가 쉬어요
+- 일정·날씨 브리핑 (12/3): 아이러브유 손모양 또는 '브리핑' 버튼 → 대시보드에 카드 + 한국어 음성. 날씨는 기상청 키가 있으면 기상청, 없으면 Open-Meteo. 일정은 `schedule.json`
+- C# 단위 테스트 33개 (`dotnet test`), Python 단위 테스트 31개
 
 ## 실행 방법
 
@@ -92,7 +95,42 @@ New-NetFirewallRule -DisplayName "SmartHome Hub" -Direction Inbound -Protocol TC
 | CommandTimeoutMs | 2000 | ACK 대기 시간 |
 | CommandRetries | 1 | 재시도 횟수 |
 
-개인 설정은 `hubsettings.local.json`으로 복사해서 쓰면 깃에 안 올라가요(.gitignore).
+개인 설정은 `hubsettings.local.json`으로 복사해서 쓰면 깃에 안 올라가요(.gitignore). 이 파일이 있으면 `hubsettings.json` 대신 이걸 통째로 읽어요.
+
+### 자동 제어 (`Automation`)
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| Enabled / Fan / Light / Door | true | 전체, 규칙별 켜기. 대시보드 '자동 제어' 칸과 WinForms 체크박스로도 바꿀 수 있어요 |
+| FanOnTemp / FanOffTemp | 28 / 26 | 이 온도 이상이면 팬 켜고, 이하로 내려가면 끄기 |
+| FanOnHum / FanOffHum | 70 / 65 | 습도 기준 (온도 또는 습도 하나만 넘어도 켜요) |
+| DarkBelow / BrightAbove | 300 / 600 | 조도(0~1023) 5초 평균이 어두움 → 커튼 닫고 전등 켜기, 밝음 → 커튼 열고 전등 끄기 |
+| LightHoldSec | 10 | 그 상태가 이만큼 이어져야 움직여요 (그림자 한 번에 안 움직이게) |
+| LightOnBoost | 150 | 전등이 켜져 있으면 '밝음' 기준에 더해요 (전등 빛을 햇빛으로 착각하지 않게) |
+| DoorCloseAfterSec | 5 | 사람이 안 보이고 이만큼 지나면 문 닫기 |
+| ManualOverrideSec | 30 | 사람이 직접 조작한 장치는 이 시간 동안 자동 제어가 안 건드려요 |
+
+### 브리핑 (`Briefing`, 일정은 `schedule.json`)
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| LocationName, Latitude, Longitude | 천안 병천면 (한기대) | 날씨 위치 |
+| KmaKey | (빈칸) | 기상청 키. 비어 있으면 Open-Meteo(키 없음)를 써요. **`hubsettings.local.json`에만 넣기** |
+| KmaSource | apihub | `apihub`(기상청 API허브 authKey) 또는 `datagokr`(공공데이터포털 서비스키, Decoding 값) |
+| WeatherCacheMinutes | 10 | 날씨를 이 시간 동안 다시 안 불러요 |
+
+기상청 호출이 실패하면 자동으로 Open-Meteo로 넘어가요. 일정은 `schedule.json`에 `date`(그날만) 또는 `weekdays`(매주)로 적어요. 고친 뒤 다시 빌드하면 반영돼요(실행 폴더의 파일을 직접 고치면 바로 반영).
+
+음성은 대시보드 브라우저가 읽어요(`speechSynthesis`, 한국어). 아이패드/아이폰은 화면을 한 번 누른 뒤부터 소리가 나요.
+
+### 하드웨어 없이 자동 제어 시험
+
+```powershell
+# 가상 장치로 허브 실행 후
+Invoke-RestMethod -Method Post http://127.0.0.1:5000/api/sim/sensors -ContentType application/json -Body '{"temp":30}'     # → 팬 켜짐
+Invoke-RestMethod -Method Post http://127.0.0.1:5000/api/sim/sensors -ContentType application/json -Body '{"presence":true}' # → 문 열림
+Invoke-RestMethod -Method Post http://127.0.0.1:5000/api/sim/sensors -ContentType application/json -Body '{"clear":true}'    # → 원래대로
+```
 
 ## WinForms 화면 꾸미기 (팀원용)
 
@@ -123,5 +161,6 @@ ESP32 처음 설정: 폰으로 `SmartHome-Setup`(비번 smarthome) Wi-Fi에 접�
 
 1. 실제 보드 업로드와 배선 확인 (`docs/wiring.md`의 시험 순서)
 2. 제스처 앱 실시간 확인: 손바닥(Open_Palm)이 손가락 3개(Three_Fingers)로 잘못 세어지는지 화면 아래 표시로 확인 → 인식 점수/시간 조정
-3. 자동화 규칙 (온습도 → 팬, 조도 → 커튼/전등, 수동 우선 10분)
-4. 센서 기록 SQLite 저장, 브리핑(기상청 + 캘린더 + TTS)
+3. 자동 제어 기준값을 실제 센서로 맞추기 (조도는 방 밝기에 따라 크게 달라요)
+4. `schedule.json`의 (예시) 일정을 실제 일정으로 바꾸기
+5. (선택) 센서 기록 SQLite 저장

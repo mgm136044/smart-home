@@ -13,6 +13,8 @@ public sealed class DeviceSimulator
     bool _fan, _light, _door;
     int _curtain;
     double _temp = 24.0, _hum = 45.0, _lux = 420;
+    double? _tempFix, _humFix, _luxFix;   // 테스트/시연용으로 고정한 센서값 (POST /api/sim/sensors)
+    bool _presence;
 
     /// <summary>PC가 보낸 명령 한 줄을 처리하고, 장치가 돌려줄 응답 줄들을 반환해요.</summary>
     public IReadOnlyList<string> Handle(string line)
@@ -54,9 +56,30 @@ public sealed class DeviceSimulator
             _temp = Math.Clamp(_temp + (_rnd.NextDouble() - 0.5) * 0.2 + (_fan ? -0.04 : 0.02), 18, 32);
             _hum = Math.Clamp(_hum + (_rnd.NextDouble() - 0.5) * 0.6 + (_fan ? -0.08 : 0.03), 30, 80);
             _lux = Math.Clamp(_lux + (_rnd.NextDouble() - 0.5) * 25 + (_light ? 2 : -1), 50, 1000);
-            var ir = _rnd.NextDouble() < 0.05 ? 1 : 0;
+            var t = _tempFix ?? _temp;
+            var h = _humFix ?? _hum;
+            var l = _luxFix ?? _lux;
+            var ir = _presence ? 1 : 0;   // 사람 감지는 고정값으로만 (임의로 문이 열리지 않게)
+            var d = _presence ? 20 : 150;
             return string.Create(CultureInfo.InvariantCulture,
-                $"#SENS,T={_temp:F1},H={_hum:F1},L={_lux:F0},IR={ir}");
+                $"#SENS,T={t:F1},H={h:F1},L={l:F0},IR={ir},D={d}");
+        }
+    }
+
+    /// <summary>센서값 고정 (자동 제어 테스트/시연용). clear면 전부 풀어요.</summary>
+    public void SetSensors(double? temp, double? hum, double? lux, bool? presence, bool clear = false)
+    {
+        lock (_gate)
+        {
+            if (clear)
+            {
+                _tempFix = _humFix = _luxFix = null;
+                _presence = false;
+            }
+            if (temp is { } t) { _tempFix = t; _temp = t; }
+            if (hum is { } h) { _humFix = h; _hum = h; }
+            if (lux is { } l) { _luxFix = l; _lux = l; }
+            if (presence is { } p) _presence = p;
         }
     }
 

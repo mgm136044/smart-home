@@ -14,6 +14,9 @@ public sealed class FakeTransport : ITransport
     public FakeTransport(bool enabled) => _enabled = enabled;
 
     public string Name => "가상 장치";
+
+    /// <summary>가상 장치의 센서값을 고정할 때 써요 (POST /api/sim/sensors)</summary>
+    public DeviceSimulator Simulator => _sim;
     public bool IsConnected => _enabled;
 
     public bool Enabled

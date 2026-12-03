@@ -13,6 +13,7 @@ namespace SmartHome.Hub.Web;
 
 public sealed record DeviceRequest(string? Action, int? Value);
 public sealed record CameraRegistration(int Port);
+public sealed record SimSensors(double? Temp, double? Hum, double? Lux, bool? Presence, bool? Clear);
 
 /// <summary>
 /// WinForms 안에서 도는 웹 서버 (Kestrel).
@@ -41,8 +42,13 @@ public sealed class WebServer : IAsyncDisposable
         public SemaphoreSlim Lock { get; } = new(1, 1); // WebSocket은 동시에 두 번 보내면 안 돼요
     }
 
-    public async Task StartAsync(HubSettings settings, HomeState state, CommandService commands, HubLog log)
+    public async Task StartAsync(HubHost host)
     {
+        var settings = host.Settings;
+        var state = host.State;
+        var commands = host.Commands;
+        var log = host.Log;
+
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
             ContentRootPath = AppContext.BaseDirectory,
@@ -82,6 +88,32 @@ public sealed class WebServer : IAsyncDisposable
             state.History(DateTime.Now.AddMinutes(-Math.Clamp(minutes ?? 10, 1, 60))));
 
         app.MapGet("/api/logs", () => log.Recent());
+
+        // 자동 제어: 상태 보기 / 켜기·끄기 {"enabled":true,"fan":true,"light":false,"door":true}
+        app.MapGet("/api/automation", () => host.Automation.Status());
+        app.MapPost("/api/automation", (AutomationUpdate body) =>
+        {
+            host.Automation.Update(body);
+            return host.Automation.Status();
+        });
+
+        // 브리핑: POST는 대시보드에 띄우고 읽어주기, GET은 내용만 보기
+        // 주의: HttpContext 하나만 받는 람다는 RequestDelegate로 처리돼서 반환값이 버려져요. 그래서 CancellationToken도 받아요.
+        app.MapPost("/api/briefing", async (HttpContext http, CancellationToken ct) =>
+        {
+            var source = http.Request.Headers["X-Source"].FirstOrDefault() ?? "web";
+            return Results.Json(await host.Briefing.PublishAsync(source, ct), Json);
+        });
+        app.MapGet("/api/briefing", async (CancellationToken ct) =>
+            Results.Json(await host.Briefing.BuildAsync(DateTime.Now, "preview", ct), Json));
+        app.MapGet("/api/schedule", () => Results.Json(host.Briefing.LoadSchedule(), Json));
+
+        // 가상 장치 센서값 고정 (자동 제어 테스트/시연용). 실제 ESP32가 붙어 있으면 영향 없음
+        app.MapPost("/api/sim/sensors", (SimSensors body) =>
+        {
+            host.Fake.Simulator.SetSensors(body.Temp, body.Hum, body.Lux, body.Presence, body.Clear == true);
+            return new { ok = true, fakeActive = ReferenceEquals(host.Router.Active, host.Fake) };
+        });
 
         // 특수 효과: 대시보드 전체 화면 연출 + (설정에 따라) 집 연출
         app.MapPost("/api/effects/{name}", (string name, HttpContext http) =>
@@ -132,6 +164,8 @@ public sealed class WebServer : IAsyncDisposable
         app.Map("/ws", (RequestDelegate)(ctx => HandleSocketAsync(ctx, state)));
 
         state.Changed += snap => Broadcast("state", snap);
+        host.Automation.Changed += status => Broadcast("automation", status);
+        host.Briefing.Published += briefing => Broadcast("briefing", briefing);
         state.SensorUpdated += sample => Broadcast("sensor", sample);
         log.Written += entry => Broadcast("log", entry);
 

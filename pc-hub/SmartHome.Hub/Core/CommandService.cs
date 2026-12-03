@@ -23,8 +23,11 @@ public sealed class CommandService
     readonly ConcurrentDictionary<int, TaskCompletionSource<DeviceMessage>> _pending = new();
     int _nextId;
 
-    /// <summary>장치가 보낸 이벤트 (#EVT). 나중에 자동화 규칙이 구독해요.</summary>
+    /// <summary>장치가 보낸 이벤트 (#EVT)</summary>
     public event Action<EvtMessage>? EventReceived;
+
+    /// <summary>명령이 성공했을 때 (자동 제어가 수동 조작을 알아차리는 데 써요)</summary>
+    public event Action<CommandResult>? Executed;
 
     public CommandService(ITransport transport, HomeState state, HubSettings settings, HubLog log)
     {
@@ -78,7 +81,9 @@ public sealed class CommandService
                     {
                         _state.ApplyAck(ack);
                         _log.Write("CMD", $"{source}: {dev} → {ack.State} ({sw.ElapsedMilliseconds}ms)");
-                        return new CommandResult(true, dev, ack.State, null, null, sw.ElapsedMilliseconds, source);
+                        var ok = new CommandResult(true, dev, ack.State, null, null, sw.ElapsedMilliseconds, source);
+                        Executed?.Invoke(ok);
+                        return ok;
                     }
                     if (reply is ErrMessage err) return Fail(dev, DescribeError(err.Reason), "device_error");
                 }

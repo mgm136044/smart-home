@@ -13,7 +13,7 @@
 사용법 (기본 설정)
     손바닥 1초 → 명령 대기(5초)
       엄지 위 = 전등 켜기 / 엄지 아래 = 전등 끄기 / 브이 = 팬 켜기·끄기
-      검지 위 = 커튼 열기 / 주먹 = 커튼 닫기 / 아이러브유 = 브리핑
+      검지 위 = 커튼 열기 / 주먹 = 커튼 닫기 / 아이러브유 = 일정·날씨 브리핑
       손가락 3개 → 엄지 위 = 문 열기 / 엄지 아래 = 문 닫기
     특수: 검지와 중지를 꼬아서 0.8초 → 영역전개 · 무량공처 (깨우지 않아도 됨)
 """
@@ -133,8 +133,9 @@ def handle(action: Action, hub: HubClient, status: Status, fx: EffectPlayer | No
         return
 
     if action.kind == "briefing":
-        print(f"[{stamp}] 제스처 {action.gesture} → 브리핑 (다음 단계에서 구현: 날씨 + 일정 + 음성)")
-        status.set("briefing (coming soon)")
+        print(f"[{stamp}] 제스처 {action.gesture} → 브리핑 (대시보드에 일정·날씨 카드 + 음성)")
+        status.set("BRIEFING")
+        hub.send_briefing()
         return
 
     label = f"{action.device} {action.action}" + (f" {action.value}" if action.value is not None else "")

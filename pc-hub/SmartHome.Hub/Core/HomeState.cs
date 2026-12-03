@@ -2,7 +2,9 @@ using System.Globalization;
 
 namespace SmartHome.Hub.Core;
 
-public sealed record SensorSample(DateTime Time, double Temp, double Hum, double Lux, int Ir);
+/// <param name="Ir">사람 감지 0/1 (초음파 거리 기준)</param>
+/// <param name="Dist">초음파 거리(cm). 측정 실패나 없으면 null</param>
+public sealed record SensorSample(DateTime Time, double Temp, double Hum, double Lux, int Ir, double? Dist = null);
 
 /// <summary>ESP32가 알려주는 상태: Wi-Fi 신호 세기(dBm), Arduino 응답 여부, 부팅 후 시간(초)</summary>
 public sealed record EspStatus(int? Rssi, bool Arduino, long Uptime, bool Simulated);
@@ -76,7 +78,8 @@ public sealed class HomeState
                 v.TryGetValue("T", out var t) ? t : _last?.Temp ?? 0,
                 v.TryGetValue("H", out var h) ? h : _last?.Hum ?? 0,
                 v.TryGetValue("L", out var l) ? l : _last?.Lux ?? 0,
-                v.TryGetValue("IR", out var ir) ? (int)ir : _last?.Ir ?? 0);
+                v.TryGetValue("IR", out var ir) ? (int)ir : _last?.Ir ?? 0,
+                v.TryGetValue("D", out var dist) && dist >= 0 ? dist : null);
             _last = sample;
             _history.Enqueue(sample);
             while (_history.Count > MaxHistory) _history.Dequeue();

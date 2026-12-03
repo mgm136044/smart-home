@@ -24,6 +24,7 @@
     <None Remove="wwwroot\**" />
     <Content Include="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" />
     <None Update="hubsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="schedule.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- 개인 설정(깃에 안 올라감): 있으면 같이 복사해서 먼저 읽어요 -->
     <None Update="hubsettings.local.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

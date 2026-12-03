@@ -53,17 +53,52 @@
   </div>
 </section>
 
+<section class="panel" id="autoPanel">
+  <div class="panel-head"><h2>자동 제어</h2>
+    <label class="switch"><input type="checkbox" id="autoAll"><span class="track"></span><span class="muted" id="autoAllText">켜짐</span></label></div>
+  <div class="auto-rows">
+    <label class="auto-row"><input type="checkbox" data-rule="fan">
+      <span class="r-main"><span class="r-name">팬</span><span class="r-desc" id="autoFanDesc">온습도에 따라 켜고 끄기</span></span>
+      <span class="r-state" id="autoFanState"></span></label>
+    <label class="auto-row"><input type="checkbox" data-rule="light">
+      <span class="r-main"><span class="r-name">커튼 · 전등</span><span class="r-desc" id="autoLightDesc">어두우면 커튼 닫고 전등 켜기</span></span>
+      <span class="r-state" id="autoLightState"></span></label>
+    <label class="auto-row"><input type="checkbox" data-rule="door">
+      <span class="r-main"><span class="r-name">자동문</span><span class="r-desc" id="autoDoorDesc">사람이 오면 열고, 없으면 닫기</span></span>
+      <span class="r-state" id="autoDoorState"></span></label>
+  </div>
+</section>
+
 <section class="panel">
   <div class="panel-head"><h2>온습도</h2><span class="muted" id="chartSpan">최근 3분</span></div>
   <canvas id="chart"></canvas>
 </section>
 
 <section class="panel">
-  <div class="panel-head"><h2>최근 기록</h2><button id="fxTest" class="mini" type="button">영역전개 시험</button></div>
+  <div class="panel-head"><h2>최근 기록</h2>
+    <div class="head-btns"><button id="briefBtn" class="mini" type="button">브리핑</button><button id="fxTest" class="mini" type="button">영역전개 시험</button></div></div>
   <ul id="log"></ul>
 </section>
 
 <div id="toast" role="status"></div>
+
+<!-- 일정·날씨 브리핑 카드 (아이러브유 손모양 또는 '브리핑' 버튼) -->
+<div id="brief" class="brief" hidden>
+  <div class="brief-card" role="dialog" aria-labelledby="briefTitle">
+    <div class="panel-head"><h2 id="briefTitle">브리핑</h2>
+      <div class="head-btns"><button id="briefSpeak" class="mini" type="button">다시 듣기</button><button id="briefClose" class="mini" type="button">닫기</button></div></div>
+    <div class="bw">
+      <div class="bw-temp" id="bwTemp">-</div>
+      <div class="bw-info"><div class="bw-cond" id="bwCond"></div><div class="muted" id="bwMeta"></div></div>
+    </div>
+    <div class="bw-umbrella" id="bwUmbrella" hidden>우산을 챙기세요</div>
+    <div class="muted" id="bwIndoor"></div>
+    <h3>오늘 일정</h3>
+    <ul id="briefEvents"></ul>
+    <div class="brief-next" id="briefNext"></div>
+    <div class="muted brief-src" id="briefSrc"></div>
+  </div>
+</div>
 
 <!-- 영역전개 · 무량공처 전체 화면 연출 (제스처 또는 '영역전개 시험' 버튼) -->
 <div id="fx" class="fx" hidden>

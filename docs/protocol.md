@@ -96,6 +96,12 @@ Wi-Fi TCP → USB 시리얼 → 가상 장치 순서로, 연결된 것 중 가�
 | POST | `/api/devices/{fan\|light\|curtain\|door}` | 명령. ACK를 받으면 응답 |
 | GET | `/api/sensors?minutes=10` | 센서 이력 (1~60분, 1초 간격) |
 | GET | `/api/logs` | 최근 로그 300개 |
+| GET | `/api/automation` | 자동 제어 상태 (켜짐 여부, 규칙 기준값, 장치별 수동 우선 남은 초) |
+| POST | `/api/automation` | 자동 제어 켜기/끄기. 바꿀 것만 보내요: `{"enabled":true,"fan":false}` (재시작하면 설정 파일 값으로 돌아가요) |
+| POST | `/api/briefing` | 브리핑 만들기 → 모든 대시보드에 카드 + 음성. 라즈베리파이 아이러브유 손모양이 이걸 불러요 |
+| GET | `/api/briefing` | 브리핑 내용만 보기 (화면에 안 띄움) |
+| GET | `/api/schedule` | `schedule.json` 내용 |
+| POST | `/api/sim/sensors` | 가상 장치 센서값 고정 (시험용): `{"temp":30}`, `{"lux":120}`, `{"presence":true}`, `{"clear":true}` |
 
 명령 요청:
 
@@ -110,6 +116,7 @@ X-Source: gesture
 - `action`: `on`, `off`, `toggle`, `open`, `close`, `set`
 - `value`: 커튼 `set`일 때 0~100
 - `X-Source` 헤더: 명령 출처 (`phone`, `tablet`, `gesture`, `auto` …). 로그와 화면에 표시돼요.
+- `auto`가 아닌 출처로 성공한 명령은 '수동 조작'으로 보고, 그 장치는 30초(`ManualOverrideSec`) 동안 자동 제어가 건드리지 않아요.
 
 응답:
 
@@ -138,4 +145,10 @@ X-Source: gesture
   "esp":{"rssi":-55,"arduino":true,"uptime":123,"simulated":false}}}
 {"type":"sensor","data":{"time":"...","temp":24.3,"hum":46.2,"lux":404,"ir":0}}
 {"type":"log","data":{"time":"...","kind":"CMD","text":"phone: FAN → ON (42ms)"}}
+{"type":"automation","data":{"enabled":true,"fan":true,"light":true,"door":true,"manual":{"fan":25,"light":0,"curtain":0,"door":0},"rules":{...}}}
+{"type":"briefing","data":{"title":"12월 3일 (목) 브리핑","weather":{"source":"Open-Meteo","temp":10.0,...},"today":[...],"speech":"..."}}
+{"type":"effect","data":{"name":"infinite_void","source":"gesture"}}
 ```
+
+- 센서값의 `dist`는 초음파 거리(cm), `ir`은 사람 감지(30cm 이내면 1)예요.
+- 로그 `kind`: `CMD`(명령), `FAIL`, `AUTO`(자동 제어 판단), `EVT`, `NET`, `WARN`, `SYS`, `ERROR`

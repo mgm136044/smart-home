@@ -30,5 +30,29 @@
   "DiscoveryPort": 5002,
 
   // 영역전개(무량공처) 손모양이 나오면 커튼 닫기 + 전등 끄기로 방을 어둡게 (false면 화면 효과만)
-  "EffectScene": true
+  "EffectScene": true,
+
+  // 자동 제어 (대시보드 '자동 제어' 칸이나 WinForms '자동 제어'에서도 켜고 끌 수 있어요)
+  //   팬: 온도 FanOnTemp 이상 또는 습도 FanOnHum 이상이면 켜고, 둘 다 Off 기준 아래로 내려가면 끄기
+  //   커튼/전등: 조도(0~1023) 5초 평균이 LightHoldSec 동안 DarkBelow 미만 → 커튼 닫고 전등 켜기, BrightAbove 초과 → 커튼 열고 전등 끄기
+  //   자동문: 초음파로 사람 감지되면 열고, DoorCloseAfterSec 동안 없으면 닫기
+  //   사람이 직접 조작한 장치는 ManualOverrideSec 동안 자동 제어가 건드리지 않아요
+  "Automation": {
+    "Enabled": true, "Fan": true, "Light": true, "Door": true,
+    "FanOnTemp": 28, "FanOffTemp": 26, "FanOnHum": 70, "FanOffHum": 65,
+    "DarkBelow": 300, "BrightAbove": 600, "LightHoldSec": 10, "LightOnBoost": 150,
+    "DoorCloseAfterSec": 5,
+    "ManualOverrideSec": 30
+  },
+
+  // 일정/날씨 브리핑 (손모양 아이러브유, 대시보드/WinForms '브리핑' 버튼)
+  //   KmaKey가 비어 있으면 Open-Meteo(키 필요 없음)를 써요. 기상청 키는 hubsettings.local.json에 넣으세요(깃에 안 올라감)
+  //   일정은 schedule.json
+  "Briefing": {
+    "LocationName": "천안 병천면",
+    "Latitude": 36.7637, "Longitude": 127.2817,
+    "KmaKey": "", "KmaSource": "apihub",
+    "ScheduleFile": "schedule.json",
+    "WeatherCacheMinutes": 10
+  }
 }

@@ -46,7 +46,7 @@ function renderSensors(s) {
   $('#temp').textContent = s.temp.toFixed(1);
   $('#hum').textContent = s.hum.toFixed(1);
   $('#lux').textContent = Math.round(s.lux);
-  $('#ir').textContent = s.ir ? '감지됨' : '없음';
+  $('#ir').textContent = (s.ir ? '감지됨' : '없음') + (s.dist != null ? ` · ${Math.round(s.dist)}cm` : '');
 }
 
 function stateText(device, s) {
@@ -97,11 +97,12 @@ function toast(msg, bad = false) {
 
 // ───────── 기록 ─────────
 
-const SHOWN_LOGS = ['CMD', 'FAIL', 'WARN', 'NET', 'EVT', 'ERROR'];
+const SHOWN_LOGS = ['CMD', 'FAIL', 'WARN', 'NET', 'EVT', 'ERROR', 'AUTO'];
 const SOURCES = { phone: '휴대폰', tablet: '아이패드', web: '웹', winforms: 'PC', gesture: '제스처', auto: '자동', test: '테스트', effect: '영역전개' };
 
 // "phone: FAN → ON (42ms)" → "휴대폰 · 팬 켜짐"
 function prettyLog(e) {
+  if (e.kind === 'AUTO') return `자동 · ${e.text}`;
   const m = e.kind === 'CMD' && /^(\S+): (\w+) → (\S+) \((\d+)ms\)$/.exec(e.text);
   if (!m) return e.text;
   const device = m[2].toLowerCase();
@@ -220,6 +221,8 @@ function connect() {
     else if (m.type === 'sensor') addSample(m.data);
     else if (m.type === 'log') addLog(m.data);
     else if (m.type === 'effect') playEffect(m.data.name);
+    else if (m.type === 'automation') renderAutomation(m.data);
+    else if (m.type === 'briefing') showBriefing(m.data, true);
   };
   ws.onclose = () => {
     $('#ws').textContent = '실시간 끊김 · 다시 연결 중';
@@ -371,7 +374,118 @@ $('#fxTest').addEventListener('click', async () => {
   catch { toast('허브에 연결할 수 없어요', true); }
 });
 
+// ───────── 자동 제어 ─────────
+
+let autoState = null;
+
+function renderAutomation(a) {
+  autoState = a;
+  $('#autoAll').checked = a.enabled;
+  $('#autoAllText').textContent = a.enabled ? '켜짐' : '꺼짐';
+  $('.auto-rows').classList.toggle('off', !a.enabled);
+  document.querySelectorAll('.auto-row input').forEach((i) => { i.checked = !!a[i.dataset.rule]; });
+  const r = a.rules;
+  $('#autoFanDesc').textContent = `${r.fanOnTemp}°C↑ 또는 습도 ${r.fanOnHum}%↑ 켜기 · ${r.fanOffTemp}°C↓ 끄기`;
+  $('#autoLightDesc').textContent = `어두우면(${r.darkBelow}↓) 커튼 닫고 전등 켜기 · 밝으면(${r.brightAbove}↑) 반대로`;
+  $('#autoDoorDesc').textContent = `사람이 오면 열고, ${r.doorCloseAfterSec}초 동안 없으면 닫기`;
+  const m = a.manual;
+  setManual('#autoFanState', m.fan);
+  setManual('#autoLightState', Math.max(m.light, m.curtain));
+  setManual('#autoDoorState', m.door);
+}
+
+function setManual(sel, sec) {
+  const el = $(sel);
+  el.textContent = sec > 0 ? `수동 조작 · ${sec}초 뒤 자동` : '';
+  el.classList.toggle('manual', sec > 0);
+}
+
+async function setAutomation(patch) {
+  try {
+    const r = await fetch('/api/automation', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) });
+    renderAutomation(await r.json());
+  } catch { toast('허브에 연결할 수 없어요', true); }
+}
+
+$('#autoAll').addEventListener('change', (e) => setAutomation({ enabled: e.target.checked }));
+document.querySelectorAll('.auto-row input').forEach((i) =>
+  i.addEventListener('change', () => setAutomation({ [i.dataset.rule]: i.checked })));
+
+async function pollAutomation() {
+  try { renderAutomation(await fetch('/api/automation').then((r) => r.json())); } catch { /* 다음에 */ }
+}
+// 수동 조작 남은 시간이 줄어드는 걸 보여주려고 쉬는 중일 때만 자주 물어봐요
+setInterval(() => {
+  const m = autoState?.manual;
+  if (m && (m.fan || m.light || m.curtain || m.door)) pollAutomation();
+}, 2000);
+
+// ───────── 일정·날씨 브리핑 ─────────
+
+let lastBriefing = null;
+let speechUnlocked = false;
+
+// 아이패드/아이폰은 화면을 한 번 누른 뒤부터 소리를 낼 수 있어요 (그때 빈 문장으로 풀어두기)
+addEventListener('pointerdown', () => {
+  if (speechUnlocked || !('speechSynthesis' in window)) return;
+  speechUnlocked = true;
+  try { speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch { /* 소리 없이 */ }
+}, { passive: true });
+
+function speak(text) {
+  if (!('speechSynthesis' in window) || !text) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'ko-KR';
+  u.rate = 1.0;
+  const ko = speechSynthesis.getVoices().find((v) => v.lang && v.lang.toLowerCase().startsWith('ko'));
+  if (ko) u.voice = ko;
+  speechSynthesis.speak(u);
+}
+
+function fmtDeg(t) { return t == null ? '-' : `${Math.round(t)}°`; }
+
+function showBriefing(b, withVoice) {
+  lastBriefing = b;
+  $('#briefTitle').textContent = b.title;
+  const w = b.weather;
+  $('#bwTemp').textContent = w ? fmtDeg(w.temp) : '-';
+  $('#bwCond').textContent = w ? w.condition : (b.weatherError || '날씨 없음');
+  $('#bwMeta').textContent = w
+    ? [w.location, w.todayMin != null && w.todayMax != null ? `최저 ${fmtDeg(w.todayMin)} · 최고 ${fmtDeg(w.todayMax)}` : null,
+        w.precipProb != null ? `강수확률 ${w.precipProb}%` : null, w.humidity != null ? `습도 ${Math.round(w.humidity)}%` : null]
+        .filter(Boolean).join(' · ')
+    : '';
+  $('#bwUmbrella').hidden = !(w && w.needUmbrella);
+  $('#bwIndoor').textContent = b.indoorTemp != null
+    ? `실내 ${b.indoorTemp.toFixed(1)}°C${b.indoorHum != null ? ` · 습도 ${Math.round(b.indoorHum)}%` : ''}` : '';
+  const ul = $('#briefEvents');
+  ul.innerHTML = '';
+  for (const e of b.today) {
+    const li = document.createElement('li');
+    const t = document.createElement('span'); t.className = 't'; t.textContent = e.time || '하루';
+    const body = document.createElement('span');
+    body.textContent = e.title;
+    if (e.place) { const p = document.createElement('div'); p.className = 'p'; p.textContent = e.place; body.append(p); }
+    li.append(t, body);
+    ul.append(li);
+  }
+  $('#briefNext').textContent = b.next ? `다음 일정 · ${b.nextDate} ${b.next.title} (${b.nextInDays === 1 ? '내일' : `D-${b.nextInDays}`})` : '';
+  $('#briefSrc').textContent = w ? `날씨: ${w.source} · ${new Date(w.fetchedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })} 기준` : '';
+  $('#brief').hidden = false;
+  if (withVoice) speak(b.speech);
+}
+
+$('#briefBtn').addEventListener('click', async () => {
+  try { await fetch('/api/briefing', { method: 'POST', headers: { 'X-Source': SOURCE } }); }
+  catch { toast('허브에 연결할 수 없어요', true); }
+});
+$('#briefSpeak').addEventListener('click', () => lastBriefing && speak(lastBriefing.speech));
+$('#briefClose').addEventListener('click', () => { $('#brief').hidden = true; if ('speechSynthesis' in window) speechSynthesis.cancel(); });
+$('#brief').addEventListener('click', (e) => { if (e.target.id === 'brief') $('#briefClose').click(); });
+
 new ResizeObserver(() => drawChart()).observe($('#chart'));
 initCamera();
+pollAutomation();
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', drawChart);
 init();

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using SmartHome.Hub.Briefing;
 using SmartHome.Hub.Core;
 using SmartHome.Hub.Transport;
 using SmartHome.Hub.Web;
@@ -22,6 +23,8 @@ public sealed class HubHost
     public SerialTransport Serial { get; }
     public TransportRouter Router { get; }
     public CommandService Commands { get; }
+    public AutomationService Automation { get; }
+    public BriefingService Briefing { get; }
     public WebServer Web { get; } = new();
 
     public HubHost(HubSettings settings, string logDir)
@@ -33,11 +36,13 @@ public sealed class HubHost
         Fake = new FakeTransport(settings.UseFakeDevice);
         Router = new TransportRouter(Log, Tcp, Serial, Fake); // 우선순위: Wi-Fi TCP → USB → 가상 장치
         Commands = new CommandService(Router, State, settings, Log);
+        Automation = new AutomationService(settings.Automation, State, Commands, Log);
+        Briefing = new BriefingService(settings.Briefing, new WeatherService(settings.Briefing, Log), State, Log, AppContext.BaseDirectory);
     }
 
     public async Task StartAsync()
     {
-        await Web.StartAsync(Settings, State, Commands, Log);
+        await Web.StartAsync(this);
         _transportTask = Task.Run(() => Router.RunAsync(_cts.Token));
         if (Settings.DiscoveryPort > 0)
         {
